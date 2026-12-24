@@ -43,19 +43,22 @@ jobs:
           distribution: temurin
           java-version: '11'
 
-      - name: Configure signing
-        id: signing
+      # The upstream release signing key (keystore/debin.jks) is not available,
+      # so the release build uses the project's debug signingConfig fallback.
+      # Seeding ~/.android/debug.keystore with a persistent CI key keeps the APK
+      # signature stable across runs so updates install over the previous build.
+      - name: Configure debug signing keystore
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
           set -euo pipefail
+          rm -f keystore/debin.jks
+          mkdir -p "$HOME/.android"
           if [ -n "$KEYSTORE_B64" ]; then
-            mkdir -p keystore
-            echo "$KEYSTORE_B64" | base64 -d > keystore/debin.jks
-            echo "mode=release" >> "$GITHUB_OUTPUT"
+            echo "$KEYSTORE_B64" | base64 -d > "$HOME/.android/debug.keystore"
+            echo "Persistent CI debug keystore installed."
           else
-            echo "Keystore secret not set: release build falls back to debug signing."
-            echo "mode=debug" >> "$GITHUB_OUTPUT"
+            echo "Keystore secret not set: Gradle will generate an ephemeral debug keystore."
           fi
 
       - name: Build manager release APK
@@ -65,19 +68,12 @@ jobs:
           ./gradlew --no-daemon --stacktrace :app:assembleRelease
 
       - name: Stage APK
-        id: stage
-        env:
-          MODE: ${{ steps.signing.outputs.mode }}
         run: |
           set -euo pipefail
           mkdir -p dist
           src=$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' | head -1)
           test -n "$src"
-          if [ "$MODE" = release ]; then
-            out="dist/lsposed-manager-v1.8.4.apk"
-          else
-            out="dist/lsposed-manager-v1.8.4-debug.apk"
-          fi
+          out="dist/lsposed-manager-v1.8.4.apk"
           cp "$src" "$out"
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -maxdepth 2 -name apksigner 2>/dev/null | sort -V | tail -1)
           "$APKSIGNER" verify --print-certs "$out"
@@ -100,5 +96,5 @@ jobs:
           files: dist/*.apk
           fail_on_unmatched_files: true
           body: |
-            APK Android do LSPosed Manager gerado automaticamente (`${{ steps.signing.outputs.mode }}` signed).
+            APK Android do LSPosed Manager gerado automaticamente.
             Commit: `${{ github.sha }}` · Build: `#${{ github.run_number }}`
