@@ -32,16 +32,16 @@ jobs:
           git show-ref --verify --quiet refs/remotes/origin/master \
             || git update-ref refs/remotes/origin/master HEAD
 
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-33 build-tools;32.0.0 cmake;3.22.1'
+
       - name: Set up Java 11
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '11'
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
-        with:
-          packages: 'platform-tools platforms;android-33 build-tools;32.0.0 cmake;3.22.1'
 
       - name: Configure signing
         id: signing
